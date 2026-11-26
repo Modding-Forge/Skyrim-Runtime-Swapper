@@ -2,7 +2,13 @@
 
 All notable changes to Skyrim Runtime Swapper are documented in this file.
 
-## 1.4.1 - 2026-11-14
+## 1.4.1 - 2026-11-26
+
+- Fixes launches being blocked with "prior recovery state could not be retired"
+  after SRS was interrupted while saving its state, for example by shutting
+  down the PC right after quitting the game. The leftover staging file of the
+  interrupted write is now archived with the other old recovery data instead
+  of being treated as pending recovery.
 
 - Fixes the native Linux helper failing to start under Proton 11. Proton runs
   the helper but reports the launch as failed; SRS now confirms the start by

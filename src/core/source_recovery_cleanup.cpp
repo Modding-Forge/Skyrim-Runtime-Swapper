@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <fstream>
 #include <set>
+#include <string_view>
 
 namespace runtime_swapper::core {
 namespace {
@@ -46,6 +47,27 @@ bool collect(const std::filesystem::path& root, std::vector<SavedFile>& files,
   return !error;
 }
 
+// Atomic writes and copies stage into ".srs-<purpose>-<32 hex>" next to their
+// destination and rename it into place. A process that is interrupted before
+// the rename leaves the staging file behind. Its random name is never recorded
+// and the destination always holds the committed state, so such a file is not
+// a pending recovery. Retirement still archives it with all other non-original
+// recovery contents instead of discarding it.
+bool interrupted_atomic_staging(const std::filesystem::path& path) {
+  const auto name = path.filename().string();
+  for (const std::string_view prefix : {".srs-write-", ".srs-copy-"}) {
+    if (!name.starts_with(prefix)) continue;
+    const std::string_view token(name.data() + prefix.size(), name.size() - prefix.size());
+    return token.size() == 32 &&
+           std::ranges::all_of(token, [](char character) {
+             return (character >= '0' && character <= '9') ||
+                    (character >= 'a' && character <= 'f');
+           }) &&
+           private_regular_file(path);
+  }
+  return false;
+}
+
 }  // namespace
 
 MutationResult retire_source_recovery(const std::filesystem::path& game,
@@ -76,7 +98,8 @@ MutationResult retire_source_recovery(const std::filesystem::path& game,
     for (std::filesystem::directory_iterator it(attachments, error), end;
          !error && it != end; it.increment(error)) {
       const auto name = it->path().filename().string();
-      if (name != "lifecycle" && name != "persistent-restore")
+      if (name != "lifecycle" && name != "persistent-restore" &&
+          !interrupted_atomic_staging(it->path()))
         return failure(L"Supplemental recovery remains pending: " + quote_path(it->path()));
     }
   }

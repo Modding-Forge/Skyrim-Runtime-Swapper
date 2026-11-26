@@ -95,6 +95,18 @@ void retirement() {
   require(!core::retire_source_recovery(fixture.game, inspection), "pending CC discarded");
   require(fs::exists(vault->manifest), "blocked retirement mutated manifest");
   require(static_cast<bool>(transaction_backend().durable_remove(vault->probe.vault_path / "attachments/creation-club")), "fixture cleanup failed");
+  // Only exact atomic-staging names are treated as interrupted writes.
+  for (const auto* name : {".srs-write-not-a-token", ".srs-write-0FF912F45B7AB9674E3C36584D1F9837",
+                           ".srs-stage-0ff912f45b7ab9674e3c36584d1f9837"}) {
+    const auto lookalike = vault->probe.vault_path / "attachments" / name;
+    write(lookalike, "pending");
+    require(!core::retire_source_recovery(fixture.game, inspection), "staging lookalike discarded");
+    require(static_cast<bool>(transaction_backend().durable_remove(lookalike)), "lookalike cleanup failed");
+  }
+  // An interrupted atomic write leaves its staging file beside the lifecycle record.
+  write(vault->probe.vault_path / "attachments/lifecycle", "lifecycle");
+  write(vault->probe.vault_path / "attachments/.srs-write-0ff912f45b7ab9674e3c36584d1f9837",
+        "interrupted write");
   write(fixture.game / "Data/master.esm", "target");
   require(!core::retire_source_recovery(fixture.game, inspection), "stale source proof accepted");
   write(fixture.game / "Data/master.esm", "source");
@@ -118,6 +130,9 @@ void retirement() {
   require(!fs::exists(vault->probe.vault_path) && !fs::exists(vault->probe.transaction_work.value), "old state remains");
   const auto archive = vault->probe.vault_path.parent_path() / "source-state-archive/objects";
   require(sha256_file(archive / *sha256_string("keep this")) == sha256_string("keep this"), "unknown data lost");
+  require(sha256_file(archive / *sha256_string("interrupted write")) ==
+              sha256_string("interrupted write"),
+          "interrupted staging file discarded instead of archived");
   require(!fs::exists(archive / hash), "disposable original duplicated");
   require(sha256_file(fixture.game / "Data/master.esm") == sha256_string("source"), "live source changed");
   require(core::inspect_source_recovery(fixture.game).status == core::SourceRecoveryStatus::not_applicable, "clean state not idempotent");
