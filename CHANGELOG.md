@@ -2,6 +2,17 @@
 
 All notable changes to Skyrim Runtime Swapper are documented in this file.
 
+## 1.4.2 - 2026-11-28
+
+- Fixes launches being blocked with "persistent metadata cleanup is still
+  pending" after switching packages while persistent mode was active, for
+  example when a collection moved from BoAW-Clean to BoAW. A package now
+  retires the persistent-mode marker of any SRS package for the same source and
+  target runtime once Skyrim 1.7.104 is restored. It still never adopts that
+  marker as its own, and unknown markers stay in place.
+- Reports which persistent cleanup step is still pending instead of only a
+  generic message.
+
 ## 1.4.1 - 2026-11-26
 
 - Fixes launches being blocked with "prior recovery state could not be retired"

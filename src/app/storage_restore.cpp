@@ -87,13 +87,20 @@ finish_restore(const std::filesystem::path &game_root,
 
   const auto persistent = clear_persistent_runtime(game_root);
   const auto fixed = disable_fixed_runtime(game_root);
-  if (!persistent.success() || !fixed.success ||
-      !remove_recovery_metadata(game_root, restore_intent_name)) {
+  const bool intent_removed =
+      persistent.success() && fixed.success &&
+      remove_recovery_metadata(game_root, restore_intent_name);
+  if (!intent_removed) {
+    std::wstring message =
+        L"Skyrim 1.7.104 was restored, but persistent metadata cleanup is "
+        L"still pending.";
+    if (!persistent.success()) message += L"\n" + persistent.message;
+    if (!fixed.success) message += L"\n" + fixed.message;
+    if (persistent.success() && fixed.success) {
+      message += L"\nThe persistent restore intent could not be removed.";
+    }
     return failure(ExitCode::commit_failed, std::move(backend),
-                   L"Skyrim 1.7.104 was restored, but persistent metadata "
-                   L"cleanup is still "
-                   L"pending.",
-                   true);
+                   std::move(message), true);
   }
 
   const auto restore_duration = elapsed_milliseconds(restore_started);

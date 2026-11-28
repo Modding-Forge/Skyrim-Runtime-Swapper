@@ -1,11 +1,14 @@
 #include "fixed_runtime.hpp"
 
+#include <runtime_swapper/runtime_version.hpp>
 #include <runtime_swapper/transaction_backend.hpp>
 
 #include <windows.h>
 
 #include <filesystem>
 #include <fstream>
+#include <string>
+#include <string_view>
 
 namespace {
 
@@ -84,6 +87,46 @@ int main() {
       runtime_swapper::app::inspect_fixed_runtime(root) !=
           FixedRuntimeState::invalid) {
     return 5;
+  }
+
+  // A collection may switch packages (for example BoAW-Clean to BoAW) while
+  // persistent mode is active. The new package must not adopt the old marker,
+  // but it must be able to retire it after restoring the source runtime.
+  const auto marker_for = [](std::string_view profile) {
+    return "SRS-FIXED-RUNTIME-1\nsource=" +
+           std::string(runtime_swapper::source_version_label_utf8) +
+           "\ntarget=" +
+           std::string(runtime_swapper::target_version_label_utf8) +
+           "\nprofile=" + std::string(profile) + "\n";
+  };
+  const std::string_view sibling =
+      runtime_swapper::build_profile_label == "boaw-clean" ? "boaw"
+                                                           : "boaw-clean";
+  std::ofstream(marker, std::ios::binary | std::ios::trunc) << marker_for(sibling);
+  if (runtime_swapper::app::inspect_fixed_runtime(root) !=
+      FixedRuntimeState::invalid) {
+    return 9;
+  }
+  const auto removed_sibling =
+      runtime_swapper::app::disable_fixed_runtime(root);
+  if (!removed_sibling.success ||
+      runtime_swapper::app::inspect_fixed_runtime(root) !=
+          FixedRuntimeState::inactive ||
+      std::filesystem::exists(marker)) {
+    return 10;
+  }
+
+  // Markers that do not match a known profile for this runtime pair stay.
+  for (const std::string unknown :
+       {marker_for("other"),
+        "SRS-FIXED-RUNTIME-1\nsource=0.0.0\ntarget=" +
+            std::string(runtime_swapper::target_version_label_utf8) +
+            "\nprofile=" + std::string(sibling) + "\n"}) {
+    std::ofstream(marker, std::ios::binary | std::ios::trunc) << unknown;
+    if (runtime_swapper::app::disable_fixed_runtime(root).success ||
+        !std::filesystem::exists(marker)) {
+      return 11;
+    }
   }
   return 0;
 }

@@ -14,6 +14,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 namespace runtime_swapper::app {
@@ -32,11 +33,15 @@ namespace {
   return game_root / L".skyrim-runtime-swapper" / L"fixed-runtime";
 }
 
-[[nodiscard]] std::string marker_contents() {
+[[nodiscard]] std::string marker_contents(std::string_view profile) {
   return "SRS-FIXED-RUNTIME-1\nsource=" +
          std::string(source_version_label_utf8) + "\ntarget=" +
          std::string(target_version_label_utf8) + "\nprofile=" +
-         std::string(build_profile_label) + "\n";
+         std::string(profile) + "\n";
+}
+
+[[nodiscard]] std::string marker_contents() {
+  return marker_contents(build_profile_label);
 }
 
 [[nodiscard]] bool safe_regular_marker(const std::filesystem::path& path) {
@@ -66,29 +71,54 @@ namespace {
 #endif
 }
 
-[[nodiscard]] FixedRuntimeState inspect_marker(
-    const std::filesystem::path& marker) {
-  if (marker.empty()) return FixedRuntimeState::invalid;
+enum class MarkerOwner { missing, unsafe, current_profile, sibling_profile, unknown };
+
+[[nodiscard]] MarkerOwner classify_marker(const std::filesystem::path& marker) {
+  if (marker.empty()) return MarkerOwner::unsafe;
   std::error_code error;
   const auto status = inspect_regular_file(marker, error);
-  if (status == RegularFileStatus::missing) return FixedRuntimeState::inactive;
+  if (status == RegularFileStatus::missing) return MarkerOwner::missing;
   if (status != RegularFileStatus::regular || error ||
       !safe_regular_marker(marker)) {
-    return FixedRuntimeState::invalid;
+    return MarkerOwner::unsafe;
   }
   std::ifstream stream(marker, std::ios::binary);
-  if (!stream) return FixedRuntimeState::invalid;
+  if (!stream) return MarkerOwner::unsafe;
   const std::string contents(std::istreambuf_iterator<char>(stream), {});
-  return !stream.bad() && contents == marker_contents()
-             ? FixedRuntimeState::active
-             : FixedRuntimeState::invalid;
+  if (stream.bad()) return MarkerOwner::unsafe;
+  if (contents == marker_contents()) return MarkerOwner::current_profile;
+  for (const std::string_view profile : {"bobw", "boaw", "boaw-clean"}) {
+    if (contents == marker_contents(profile)) return MarkerOwner::sibling_profile;
+  }
+  return MarkerOwner::unknown;
 }
 
+[[nodiscard]] FixedRuntimeState inspect_marker(
+    const std::filesystem::path& marker) {
+  switch (classify_marker(marker)) {
+    case MarkerOwner::missing:
+      return FixedRuntimeState::inactive;
+    case MarkerOwner::current_profile:
+      return FixedRuntimeState::active;
+    default:
+      // A marker from another package profile does not authorize this
+      // package's persistent runtime; it is only accepted for removal.
+      return FixedRuntimeState::invalid;
+  }
+}
+
+// Removes a marker written by any SRS package profile for the same source and
+// target runtime. Collections may switch packages (for example BoAW-Clean to
+// BoAW) while persistent mode is active; the new package must still be able to
+// retire the old package's marker. Unknown or unsafe markers stay in place.
 [[nodiscard]] bool remove_known_marker(
     const std::filesystem::path& marker) {
-  const auto state = inspect_marker(marker);
-  if (state == FixedRuntimeState::inactive) return true;
-  if (state != FixedRuntimeState::active) return false;
+  const auto owner = classify_marker(marker);
+  if (owner == MarkerOwner::missing) return true;
+  if (owner != MarkerOwner::current_profile &&
+      owner != MarkerOwner::sibling_profile) {
+    return false;
+  }
   return static_cast<bool>(transaction_backend().durable_remove(marker));
 }
 
