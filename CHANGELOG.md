@@ -2,6 +2,14 @@
 
 All notable changes to Skyrim Runtime Swapper are documented in this file.
 
+## 1.4.3 - 2026-12-24
+
+- Fixes launches being blocked with "The verified existing target state could
+  not be committed" when Skyrim was already downgraded before SRS was first
+  used, for example by a separate downgrade patcher. SRS again adopts a runtime
+  whose managed files all match the package's target, as documented. This was
+  broken since 1.3.2.
+
 ## 1.4.2 - 2026-11-28
 
 - Fixes launches being blocked with "persistent metadata cleanup is still

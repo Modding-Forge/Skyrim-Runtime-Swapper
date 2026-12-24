@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SkyrimRuntimeSwapper VERSION 1.4.2 LANGUAGES C CXX)
+project(SkyrimRuntimeSwapper VERSION 1.4.3 LANGUAGES C CXX)
 
 option(SKYRIM_RUNTIME_BUILD_FUZZER
   "Build the Linux libFuzzer target for the handle-bound HDiffPatch adapter" OFF)
 
-set(SKYRIM_RUNTIME_RELEASE_VERSION "1.4.2")
+set(SKYRIM_RUNTIME_RELEASE_VERSION "1.4.3")
 if(SKYRIM_RUNTIME_RELEASE_VERSION MATCHES "-")
   set(SKYRIM_RUNTIME_VERSION_FLAGS "VS_FF_PRERELEASE")
 else()
@@ -373,6 +373,19 @@ if(BUILD_TESTING)
     target_compile_options(storage_restore_tests PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   endif()
   add_test(NAME storage_restore_tests COMMAND storage_restore_tests)
+
+  add_executable(target_pass_through_tests
+    src/tests/target_pass_through_tests.cpp
+    src/app/storage_operations.cpp
+    src/core/recovery_lifecycle.cpp)
+  target_include_directories(target_pass_through_tests BEFORE PRIVATE
+    "${GENERATED_INCLUDE}" src/include src/app src/core)
+  if(MSVC)
+    target_compile_options(target_pass_through_tests PRIVATE /W4 /permissive- /EHsc /utf-8)
+  else()
+    target_compile_options(target_pass_through_tests PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  endif()
+  add_test(NAME target_pass_through_tests COMMAND target_pass_through_tests)
   # Real-depot regression probe; never included in release packages.
   if(SKYRIM_RUNTIME_BUILD_PROFILE STREQUAL "boaw-clean")
     add_executable(optional_recovery_probe src/tests/optional_recovery_probe.cpp)

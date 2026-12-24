@@ -26,6 +26,8 @@ constexpr std::array allowed{
     Transition{RecoveryLifecycleState::clean_source,
                RecoveryLifecycleState::preparing},
     Transition{RecoveryLifecycleState::clean_source,
+               RecoveryLifecycleState::target_active},
+    Transition{RecoveryLifecycleState::clean_source,
                RecoveryLifecycleState::cleanup_pending},
     Transition{RecoveryLifecycleState::clean_source,
                RecoveryLifecycleState::source_verified},

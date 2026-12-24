@@ -8,8 +8,11 @@ bool recovery_transition_allowed(RecoveryLifecycleState from,
   if (from == to) return true;
   switch (from) {
     case State::clean_source:
-      return to == State::preparing || to == State::source_verified ||
-             to == State::cleanup_pending;
+      // An empty vault reports clean_source without inspecting live files.
+      // Callers may adopt target_active only after verifying the complete
+      // target runtime, for example when it was downgraded outside SRS.
+      return to == State::preparing || to == State::target_active ||
+             to == State::source_verified || to == State::cleanup_pending;
     case State::preparing:
       return to == State::target_active || to == State::persistent ||
              to == State::restoring || to == State::cleanup_pending;

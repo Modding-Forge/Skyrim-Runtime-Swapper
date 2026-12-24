@@ -499,6 +499,25 @@ int run_tests() {
     return 47;
   }
 
+  // A fresh, empty vault reports clean_source. A verified runtime that was
+  // already downgraded outside SRS must still be recordable as target_active.
+  TemporaryDirectory fresh_temporary;
+  const auto fresh_game = fresh_temporary.path() / L"SteamLibrary" /
+                          L"steamapps" / L"common" / L"Skyrim Special Edition";
+  std::filesystem::create_directories(fresh_game, error);
+  if (error || !transaction_backend().probe(fresh_game, 0, true).success() ||
+      !fresh_empty_recovery_vault(fresh_game) ||
+      inspect_recovery_lifecycle(fresh_game) !=
+          RecoveryLifecycleState::clean_source) {
+    return 91;
+  }
+  if (!transition_recovery_lifecycle(fresh_game,
+                                     RecoveryLifecycleState::target_active) ||
+      inspect_recovery_lifecycle(fresh_game) !=
+          RecoveryLifecycleState::target_active) {
+    return 92;
+  }
+
   if (SetNamedSecurityInfoW(
           const_cast<wchar_t*>(vault->probe.vault_path.c_str()), SE_FILE_OBJECT,
           DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
